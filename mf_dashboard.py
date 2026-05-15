@@ -434,10 +434,12 @@ with tab_explore:
 
     with st.expander("Filters", expanded=False):
         fc1, fc2 = st.columns(2)
-        min_cagr = fc1.slider("Min 3Y CAGR", -0.2, 0.5, -0.2, 0.01, format="%.0f%%")
-        max_er = fc2.slider("Max Expense Ratio", 0.0, 0.03, 0.03, 0.001, format="%.1f%%")
+        min_cagr_pct = fc1.slider("Min 3Y CAGR", -20, 50, -20, 1, format="%d%%")
+        max_er_pct = fc2.slider("Max Expense Ratio", 0.0, 3.0, 3.0, 0.1, format="%.1f%%")
         search = st.text_input("Search fund name")
 
+    min_cagr = min_cagr_pct / 100
+    max_er = max_er_pct / 100
     filtered = df.copy()
     if min_cagr > -0.2:
         filtered = filtered[filtered["3Y CAGR"].fillna(-99) >= min_cagr]
