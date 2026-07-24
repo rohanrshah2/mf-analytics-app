@@ -41,7 +41,7 @@ METRIC_COLS = ["1M", "3M", "6M",
                "Jensen's Alpha", "Sortino", "Info Ratio", "Treynor",
                "Std Dev", "Max Drawdown", "Exp Ratio", "AUM (Cr)"]
 
-SCORE_WEIGHTS = {
+DEFAULT_WEIGHTS = {
     "1M":               0.000,
     "3M":               0.000,
     "6M":               0.000,
@@ -58,12 +58,13 @@ SCORE_WEIGHTS = {
 SCORE_LOWER_IS_BETTER = {"Std Dev", "Exp Ratio"}
 
 
-def add_scores(df):
-    n = len(df)
+def add_scores(df, weights=None):
+    if weights is None:
+        weights = DEFAULT_WEIGHTS
     weighted_ranks = pd.Series(0.0, index=df.index)
     total_weight = pd.Series(0.0, index=df.index)
-    for col, weight in SCORE_WEIGHTS.items():
-        if col not in df.columns:
+    for col, weight in weights.items():
+        if col not in df.columns or weight == 0:
             continue
         series = pd.to_numeric(df[col], errors="coerce")
         if series.isna().all():
@@ -256,7 +257,7 @@ def recompute_metrics(navs, funds, bench_nav):
             "Exp Ratio": fund.get("expense_ratio", None),
             "AUM (Cr)": fund.get("corpus", None),
         })
-    return add_scores(pd.DataFrame(results))
+    return add_scores(pd.DataFrame(results), st.session_state.get("weights"))
 
 
 def fmt_pct(v):
@@ -399,6 +400,34 @@ def compare_tab(df):
     st.dataframe(pd.DataFrame(rows).set_index("Metric"), width="stretch")
 
 
+def weights_sidebar():
+    """Sidebar sliders — one per scoring metric. Auto-normalises to sum to 1.
+    Result is stored in st.session_state['weights'] and used everywhere scoring is done."""
+    st.subheader("Score Weights")
+    st.caption("Tweak to change fund ranking. Sliders are auto-normalised so the total is 1.0.")
+
+    if st.button("Reset to defaults", use_container_width=True):
+        for k in DEFAULT_WEIGHTS:
+            st.session_state[f"w_{k}"] = DEFAULT_WEIGHTS[k]
+
+    raw = {}
+    for metric, default in DEFAULT_WEIGHTS.items():
+        key = f"w_{metric}"
+        val = st.slider(metric, 0.0, 0.30,
+                        value=st.session_state.get(key, default),
+                        step=0.005, format="%.3f", key=key)
+        raw[metric] = val
+
+    total = sum(raw.values())
+    if total > 0:
+        weights = {k: v / total for k, v in raw.items()}
+    else:
+        weights = {k: 0 for k in raw}
+    st.session_state["weights"] = weights
+    st.caption(f"Raw sum: **{total:.3f}** → normalised to 1.000")
+    return weights
+
+
 def rerun_tab():
     st.subheader("Re-run Analytics")
     st.write("Fetches fresh NAV data and regenerates all Excel files.")
@@ -446,6 +475,9 @@ with st.sidebar:
     st.caption("CSV with Date + NAV columns. Replaces the stored benchmark and recalculates all metrics live.")
     uploaded = st.file_uploader("Drop CSV here", type="csv", label_visibility="collapsed")
     st.divider()
+    with st.expander("⚖️ Score Weights", expanded=False):
+        weights_sidebar()
+    st.divider()
     st.caption(f"{len(available)}/7 categories loaded")
 
 df = load_category(available[category])
@@ -470,6 +502,9 @@ if uploaded is not None:
             st.sidebar.success(f"Using: {uploaded.name}")
         except Exception as e:
             st.sidebar.error(f"Could not parse CSV: {e}")
+
+# Always recompute scores using the current slider weights (overrides stored Score).
+df = add_scores(df, st.session_state.get("weights"))
 
 with tab_explore:
     if custom_benchmark_name:
