@@ -53,15 +53,18 @@ OUTPUT_DIR = Path("analytics_output")
 
 # Scoring weights (must sum to 1.0)
 SCORE_WEIGHTS = {
-    "cagr_1y":          0.075,
-    "cagr_3y":          0.125,
+    "ret_1m":           0.000,
+    "ret_3m":           0.025,
+    "ret_6m":           0.025,
+    "cagr_1y":          0.050,
+    "cagr_3y":          0.200,
     "jensens_alpha":    0.125,
     "information_ratio":0.125,
-    "sortino_ratio":    0.125,
-    "treynor_ratio":    0.125,
-    "std_dev":          0.125,
+    "sortino_ratio":    0.150,
+    "treynor_ratio":    0.000,
+    "std_dev":          0.100,
     "max_drawdown":     0.125,
-    "expense_ratio":    0.050,
+    "expense_ratio":    0.075,
 }
 # Metrics where a lower value is better (rank ascending)
 SCORE_LOWER_IS_BETTER = {"std_dev", "expense_ratio"}

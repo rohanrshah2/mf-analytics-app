@@ -43,18 +43,18 @@ METRIC_COLS = ["1M", "3M", "6M",
 
 DEFAULT_WEIGHTS = {
     "1M":               0.000,
-    "3M":               0.000,
-    "6M":               0.000,
-    "1Y CAGR":          0.075,
-    "3Y CAGR":          0.125,
+    "3M":               0.025,
+    "6M":               0.025,
+    "1Y CAGR":          0.050,
+    "3Y CAGR":          0.200,
     "Jensen's Alpha":   0.125,
     "Info Ratio":       0.125,
-    "Sortino":          0.125,
-    "Treynor":          0.125,
-    "Std Dev":          0.125,
+    "Sortino":          0.150,
+    "Treynor":          0.000,
+    "Std Dev":          0.100,
     "Max Drawdown":     0.125,
-    "Exp Ratio":        0.050,
-}
+    "Exp Ratio":        0.075,
+}  # sums to 1.000
 SCORE_LOWER_IS_BETTER = {"Std Dev", "Exp Ratio"}
 
 
