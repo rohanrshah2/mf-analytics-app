@@ -399,7 +399,9 @@ def compare_tab(df):
     )
     st.plotly_chart(fig, width="stretch")
 
-    # Side-by-side table
+    # Side-by-side comparison. Uses st.table (not st.dataframe) so there is no
+    # header-click sort — each fund column mixes % / ratios / currency values,
+    # so a numeric sort has no meaningful interpretation here.
     rows = []
     for m in METRIC_COLS:
         fmt = col_fmt(m)
@@ -407,7 +409,7 @@ def compare_tab(df):
         for fund in selected:
             row[fund] = fmt(sub.loc[fund, m]) if m in sub.columns else "—"
         rows.append(row)
-    st.dataframe(pd.DataFrame(rows).set_index("Metric"), width="stretch")
+    st.table(pd.DataFrame(rows).set_index("Metric"))
 
 
 def weights_sidebar():
