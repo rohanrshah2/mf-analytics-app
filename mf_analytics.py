@@ -229,6 +229,21 @@ def cagr(nav, years):
     return (v1 / v0) ** (1 / t) - 1
 
 
+def point_return(nav, months):
+    """Simple point-to-point return over the trailing `months` months (not annualised)."""
+    if nav is None or len(nav) < 2:
+        return None
+    end_date = nav.index[-1]
+    target = end_date - timedelta(days=int(round(months * 30.4375)))
+    available = nav.index[nav.index <= target]
+    if len(available) == 0:
+        return None
+    v0, v1 = nav.loc[available[-1]], nav.iloc[-1]
+    if v0 <= 0:
+        return None
+    return v1 / v0 - 1
+
+
 def daily_returns(nav):
     if nav is None or len(nav) < 2:
         return None
@@ -315,6 +330,9 @@ def compute_metrics(fund, fund_nav, bench_nav):
         "ticker": fund["ticker"],
         "expense_ratio": fund.get("expense_ratio"),
         "corpus": fund.get("corpus"),
+        "ret_1m": point_return(fund_nav, 1),
+        "ret_3m": point_return(fund_nav, 3),
+        "ret_6m": point_return(fund_nav, 6),
         "cagr_1y": c1,
         "cagr_3y": c3,
         "cagr_5y": c5,
@@ -387,16 +405,17 @@ def write_excel(results, category, benchmark, path):
     ws = wb.active
     ws.title = "Analytics Dashboard"
 
-    ws.merge_cells("A1:N1")
+    ws.merge_cells("A1:Q1")
     ws["A1"] = f"{category} - Analytics Dashboard"
     ws["A1"].font = Font(name="Arial", bold=True, size=14, color="1F4E79")
     ws["A2"] = f"Benchmark: {benchmark} | Rf: {RISK_FREE_RATE:.0%} | {datetime.now().strftime('%d-%b-%Y')}"
     ws["A2"].font = Font(name="Arial", size=9, color="808080")
 
-    headers = ["Fund Name", "Score", "1Y CAGR", "3Y CAGR", "5Y CAGR", "Excess Return",
+    headers = ["Fund Name", "Score", "1M", "3M", "6M",
+               "1Y CAGR", "3Y CAGR", "5Y CAGR", "Excess Return",
                "Jensen's Alpha", "Sortino", "Info Ratio", "Treynor",
                "Std Dev", "Max Drawdown", "Exp Ratio", "AUM (Cr)"]
-    widths = [45, 9, 10, 10, 10, 12, 13, 10, 11, 11, 10, 13, 10, 12]
+    widths = [45, 9, 9, 9, 9, 10, 10, 10, 12, 13, 10, 11, 11, 10, 13, 10, 12]
 
     SCORE_FILL = PatternFill("solid", fgColor="FFF2CC")
 
@@ -415,6 +434,7 @@ def write_excel(results, category, benchmark, path):
         alt = ri % 2 == 1
         vals = [
             fund["name"], fund.get("score"),
+            fund.get("ret_1m"), fund.get("ret_3m"), fund.get("ret_6m"),
             fund["cagr_1y"], fund["cagr_3y"], fund["cagr_5y"],
             fund["excess_return_3y"], fund["jensens_alpha"], fund["sortino_ratio"],
             fund["information_ratio"], fund["treynor_ratio"], fund["std_dev"],
@@ -422,6 +442,8 @@ def write_excel(results, category, benchmark, path):
             fund["expense_ratio"] / 100 if fund["expense_ratio"] else None,
             fund["corpus"],
         ]
+        pct_cols = (3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16)
+        num_cols = (11, 12, 13)
         for ci, v in enumerate(vals, 1):
             cell = ws.cell(row=row, column=ci, value=v)
             cell.font = DATA_FONT
@@ -433,11 +455,11 @@ def write_excel(results, category, benchmark, path):
             elif alt:
                 cell.fill = ALT_FILL
             cell.alignment = Alignment(horizontal="left" if ci == 1 else "center")
-            if ci in (3, 4, 5, 6, 7, 11, 12, 13):
+            if ci in pct_cols:
                 cell.number_format = "0.00%"
-            elif ci in (8, 9, 10):
+            elif ci in num_cols:
                 cell.number_format = "0.00"
-            elif ci == 14:
+            elif ci == 17:
                 cell.number_format = "#,##0"
 
     ws.freeze_panes = "B5"

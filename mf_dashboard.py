@@ -27,19 +27,24 @@ CATEGORY_FILES = {
 }
 
 COLUMNS = [
-    "Fund Name", "Score", "1Y CAGR", "3Y CAGR", "5Y CAGR", "Excess Return",
+    "Fund Name", "Score", "1M", "3M", "6M",
+    "1Y CAGR", "3Y CAGR", "5Y CAGR", "Excess Return",
     "Jensen's Alpha", "Sortino", "Info Ratio", "Treynor",
     "Std Dev", "Max Drawdown", "Exp Ratio", "AUM (Cr)",
 ]
 
-PCT_COLS = {"1Y CAGR", "3Y CAGR", "5Y CAGR", "Excess Return",
+PCT_COLS = {"1M", "3M", "6M", "1Y CAGR", "3Y CAGR", "5Y CAGR", "Excess Return",
             "Jensen's Alpha", "Std Dev", "Max Drawdown", "Exp Ratio"}
 
-METRIC_COLS = ["1Y CAGR", "3Y CAGR", "5Y CAGR", "Excess Return",
+METRIC_COLS = ["1M", "3M", "6M",
+               "1Y CAGR", "3Y CAGR", "5Y CAGR", "Excess Return",
                "Jensen's Alpha", "Sortino", "Info Ratio", "Treynor",
                "Std Dev", "Max Drawdown", "Exp Ratio", "AUM (Cr)"]
 
 SCORE_WEIGHTS = {
+    "1M":               0.000,
+    "3M":               0.000,
+    "6M":               0.000,
     "1Y CAGR":          0.075,
     "3Y CAGR":          0.125,
     "Jensen's Alpha":   0.125,
@@ -82,13 +87,52 @@ def load_category(filename):
     if not path.exists():
         return None
     df = pd.read_excel(path, header=3, engine="openpyxl")
-    df.columns = COLUMNS
+    # Match by header name so older Excel files (without 1M/3M/6M) still load.
+    df.columns = [str(c).strip() for c in df.columns]
     df = df.dropna(subset=["Fund Name"])
     df["Fund Name"] = df["Fund Name"].astype(str).str.strip()
     df = df[df["Fund Name"].str.len() > 0]
-    for col in COLUMNS[1:]:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-    return df.reset_index(drop=True)
+    for col in COLUMNS:
+        if col not in df.columns:
+            df[col] = pd.NA
+        if col != "Fund Name":
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df[COLUMNS].reset_index(drop=True)
+
+
+def augment_short_returns(df, navs, funds):
+    """Fill 1M/3M/6M returns from pickled NAVs if the Excel didn't include them."""
+    if navs is None or funds is None:
+        return df
+    needed = [c for c in ("1M", "3M", "6M") if c in df.columns and df[c].isna().all()]
+    if not needed:
+        return df
+    ticker_by_name = {f["name"]: f["ticker"] for f in funds}
+    months = {"1M": 1, "3M": 3, "6M": 6}
+    df = df.copy()
+    for col in needed:
+        vals = []
+        for name in df["Fund Name"]:
+            t = ticker_by_name.get(name)
+            nav = navs.get(t) if t else None
+            vals.append(_point_return(nav, months[col]))
+        df[col] = vals
+    return df
+
+
+def _point_return(nav, months):
+    from datetime import timedelta
+    if nav is None or len(nav) < 2:
+        return None
+    end = nav.index[-1]
+    target = end - timedelta(days=int(round(months * 30.4375)))
+    avail = nav.index[nav.index <= target]
+    if len(avail) == 0:
+        return None
+    v0, v1 = nav.loc[avail[-1]], nav.iloc[-1]
+    if v0 <= 0:
+        return None
+    return v1 / v0 - 1
 
 
 RISK_FREE_RATE = 0.07
@@ -195,6 +239,9 @@ def recompute_metrics(navs, funds, bench_nav):
 
         results.append({
             "Fund Name": fund["name"],
+            "1M": _point_return(fn, 1),
+            "3M": _point_return(fn, 3),
+            "6M": _point_return(fn, 6),
             "1Y CAGR": _cagr(fn, 1),
             "3Y CAGR": c3,
             "5Y CAGR": _cagr(fn, 5),
@@ -406,10 +453,13 @@ if df is None or df.empty:
     st.warning("No data for this category.")
     st.stop()
 
+# Fill 1M/3M/6M from pkl NAVs if the Excel is from before those columns existed.
+navs, funds = load_navs(category)
+df = augment_short_returns(df, navs, funds)
+
 # If a custom benchmark CSV is uploaded, recompute metrics from raw NAVs
 custom_benchmark_name = None
 if uploaded is not None:
-    navs, funds = load_navs(category)
     if navs is None:
         st.sidebar.warning("NAV data not found — re-run analytics to enable custom benchmarks.")
     else:
