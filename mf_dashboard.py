@@ -274,13 +274,23 @@ def col_fmt(col):
 
 
 def display_table(df):
-    disp = df.copy()
-    if "Score" in disp.columns:
-        disp["Score"] = disp["Score"].apply(lambda v: f"{v:.2f}" if pd.notna(v) else "—")
-    for col in METRIC_COLS:
-        if col in disp.columns:
-            disp[col] = disp[col].apply(col_fmt(col))
-    st.dataframe(disp.set_index("Fund Name"), width="stretch", height=440)
+    """Render the fund table with numeric values + column_config formatting so
+    Streamlit's built-in column sort works numerically. Passing pre-stringified
+    values causes an alphabetical sort ("21.99%" lands next to "2.72%")."""
+    disp = df.copy().set_index("Fund Name")
+    col_config = {}
+    for col in disp.columns:
+        if col == "Score":
+            col_config[col] = st.column_config.NumberColumn(format="%.2f")
+        elif col in PCT_COLS:
+            # scale 0.0678 -> 6.78 for display + correct numeric sort
+            disp[col] = pd.to_numeric(disp[col], errors="coerce") * 100
+            col_config[col] = st.column_config.NumberColumn(format="%.2f%%")
+        elif col == "AUM (Cr)":
+            col_config[col] = st.column_config.NumberColumn(format="₹%.0f Cr")
+        elif col in METRIC_COLS:
+            col_config[col] = st.column_config.NumberColumn(format="%.2f")
+    st.dataframe(disp, column_config=col_config, width="stretch", height=440)
 
 
 def colorscale_colors(values, n=None):
