@@ -3,6 +3,7 @@ Mutual Fund Analytics Dashboard
 Run: streamlit run mf_dashboard.py
 """
 
+import datetime
 import io
 import pickle
 import subprocess
@@ -445,13 +446,24 @@ def rerun_tab():
     st.write("Fetches fresh NAV data and regenerates all Excel files.")
     input_excel = st.text_input("Input Excel path",
                                 value="jm-financial-regular-scorecard_11-may-2026.xlsx")
+    _today = datetime.date.today()
+    rerun_as_of = st.date_input(
+        "As-of date (leave as today for current data)",
+        value=_today,
+        max_value=_today,
+        min_value=_today - datetime.timedelta(days=5 * 365),
+        key="rerun_as_of",
+    )
     if st.button("Run Analytics", type="primary"):
         if not Path(input_excel).exists():
             st.error(f"File not found: {input_excel}")
             return
+        cmd = [sys.executable, str(ANALYTICS_SCRIPT), "--all", "--excel", input_excel]
+        if rerun_as_of < _today:
+            cmd += ["--as-of", rerun_as_of.strftime("%Y-%m-%d")]
         with st.spinner("Running… this takes 3–5 minutes."):
             result = subprocess.run(
-                [sys.executable, str(ANALYTICS_SCRIPT), "--all", "--excel", input_excel],
+                cmd,
                 capture_output=True, text=True,
                 cwd=str(ANALYTICS_SCRIPT.parent),
             )
@@ -487,6 +499,18 @@ with st.sidebar:
     st.caption("CSV with Date + NAV columns. Replaces the stored benchmark and recalculates all metrics live.")
     uploaded = st.file_uploader("Drop CSV here", type="csv", label_visibility="collapsed")
     st.divider()
+    st.subheader("As-of Date")
+    st.caption("Recompute metrics using NAV data up to this date.")
+    _today = datetime.date.today()
+    as_of = st.date_input(
+        "As of",
+        value=_today,
+        max_value=_today,
+        min_value=_today - datetime.timedelta(days=5 * 365),
+        label_visibility="collapsed",
+    )
+    as_of_active = as_of is not None and as_of < _today
+    st.divider()
     with st.expander("⚖️ Score Weights", expanded=False):
         weights_sidebar()
     st.divider()
@@ -497,11 +521,10 @@ if df is None or df.empty:
     st.warning("No data for this category.")
     st.stop()
 
-# Fill 1M/3M/6M from pkl NAVs if the Excel is from before those columns existed.
 navs, funds = load_navs(category)
-df = augment_short_returns(df, navs, funds)
 
-# If a custom benchmark CSV is uploaded, recompute metrics from raw NAVs
+# Parse custom benchmark CSV if uploaded
+bench_nav = None
 custom_benchmark_name = None
 if uploaded is not None:
     if navs is None:
@@ -510,16 +533,36 @@ if uploaded is not None:
         try:
             bench_nav = parse_benchmark_csv(uploaded)
             custom_benchmark_name = uploaded.name
-            df = recompute_metrics(navs, funds, bench_nav)
             st.sidebar.success(f"Using: {uploaded.name}")
         except Exception as e:
             st.sidebar.error(f"Could not parse CSV: {e}")
+
+# Apply as-of date (live recompute from pickled NAVs sliced to that date)
+# or fall back to custom benchmark / Excel data
+if as_of_active:
+    if navs is None:
+        st.sidebar.warning("NAV data not found — re-run analytics to enable as-of date queries.")
+    else:
+        as_of_ts = pd.Timestamp(as_of)
+        sliced_navs = {t: s[s.index <= as_of_ts] for t, s in navs.items()}
+        bench_sliced = bench_nav[bench_nav.index <= as_of_ts] if bench_nav is not None else None
+        df = recompute_metrics(sliced_navs, funds, bench_sliced)
+elif bench_nav is not None:
+    df = recompute_metrics(navs, funds, bench_nav)
+else:
+    # Fill 1M/3M/6M from pkl NAVs if the Excel is from before those columns existed.
+    df = augment_short_returns(df, navs, funds)
 
 # Always recompute scores using the current slider weights (overrides stored Score).
 df = add_scores(df, st.session_state.get("weights"))
 
 with tab_explore:
-    if custom_benchmark_name:
+    if as_of_active:
+        label = f"**As-of {as_of.strftime('%d %b %Y')}** — metrics recomputed from historical NAV data."
+        if custom_benchmark_name:
+            label += f" Custom benchmark: {custom_benchmark_name}."
+        st.info(label)
+    elif custom_benchmark_name:
         st.info(f"**Custom benchmark active:** {custom_benchmark_name} — all metrics recalculated live.")
     c1, c2, c3, c4 = st.columns(4)
     top3y = df["3Y CAGR"].dropna()

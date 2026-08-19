@@ -170,8 +170,8 @@ def clean_nav(nav):
     return nav
 
 
-def fetch_nav(ticker, years=LOOKBACK_YEARS, retries=3):
-    end = datetime.now()
+def fetch_nav(ticker, years=LOOKBACK_YEARS, retries=3, end_date=None):
+    end = end_date if end_date else datetime.now()
     start = end - timedelta(days=years * 365 + 30)
     for attempt in range(retries):
         try:
@@ -189,7 +189,7 @@ def fetch_nav(ticker, years=LOOKBACK_YEARS, retries=3):
     return None
 
 
-def fetch_all(funds, benchmark_ticker, max_workers=8):
+def fetch_all(funds, benchmark_ticker, max_workers=8, end_date=None):
     tickers = [f["ticker"] for f in funds]
     if benchmark_ticker and benchmark_ticker != "CATEGORY_AVG":
         tickers.append(benchmark_ticker)
@@ -197,7 +197,7 @@ def fetch_all(funds, benchmark_ticker, max_workers=8):
     total = len(tickers)
     completed = 0
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = {pool.submit(fetch_nav, t): t for t in tickers}
+        futures = {pool.submit(fetch_nav, t, end_date=end_date): t for t in tickers}
         for fut in as_completed(futures):
             t = futures[fut]
             completed += 1
@@ -403,7 +403,7 @@ THIN_BORDER = Border(bottom=Side(style="thin", color="D9D9D9"))
 ALT_FILL = PatternFill("solid", fgColor="F2F7FB")
 
 
-def write_excel(results, category, benchmark, path):
+def write_excel(results, category, benchmark, path, as_of=None):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Analytics Dashboard"
@@ -411,7 +411,8 @@ def write_excel(results, category, benchmark, path):
     ws.merge_cells("A1:Q1")
     ws["A1"] = f"{category} - Analytics Dashboard"
     ws["A1"].font = Font(name="Arial", bold=True, size=14, color="1F4E79")
-    ws["A2"] = f"Benchmark: {benchmark} | Rf: {RISK_FREE_RATE:.0%} | {datetime.now().strftime('%d-%b-%Y')}"
+    date_label = as_of.strftime("%d-%b-%Y") if as_of else datetime.now().strftime("%d-%b-%Y")
+    ws["A2"] = f"Benchmark: {benchmark} | Rf: {RISK_FREE_RATE:.0%} | As of: {date_label}"
     ws["A2"].font = Font(name="Arial", size=9, color="808080")
 
     headers = ["Fund Name", "Score", "1M", "3M", "6M",
@@ -475,7 +476,7 @@ def write_excel(results, category, benchmark, path):
 # MAIN
 # ============================================================
 
-def run_category(cat, cfg, excel_path):
+def run_category(cat, cfg, excel_path, as_of=None):
     print(f"\n{'='*60}")
     print(f"  {cat}")
     print(f"{'='*60}")
@@ -485,7 +486,7 @@ def run_category(cat, cfg, excel_path):
     print(f"  {len(funds)} funds found")
 
     print(f"\n[2] Fetching NAV data...")
-    navs = fetch_all(funds, cfg["benchmark_ticker"])
+    navs = fetch_all(funds, cfg["benchmark_ticker"], end_date=as_of)
     print(f"  {len(navs)} series fetched")
 
     bench_nav = None
@@ -518,7 +519,7 @@ def run_category(cat, cfg, excel_path):
     compute_scores(results)
 
     print(f"\n[5] Writing Excel...")
-    write_excel(results, cat, cfg["benchmark_name"], out)
+    write_excel(results, cat, cfg["benchmark_name"], out, as_of=as_of)
     print(f"  {out} ({len(results)} funds)")
 
     import pickle
@@ -535,11 +536,21 @@ def main():
     parser.add_argument("--category", type=str)
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--excel", type=str, default=INPUT_EXCEL)
+    parser.add_argument("--as-of", type=str, default=None,
+                        help="Compute metrics as of this date (YYYY-MM-DD). Defaults to today.")
     args = parser.parse_args()
 
     if not Path(args.excel).exists():
         print(f"ERROR: {args.excel} not found")
         sys.exit(1)
+
+    as_of = None
+    if args.as_of:
+        try:
+            as_of = datetime.strptime(args.as_of, "%Y-%m-%d")
+        except ValueError:
+            print(f"ERROR: --as-of must be YYYY-MM-DD, got: {args.as_of}")
+            sys.exit(1)
 
     if args.category:
         if args.category not in CATEGORIES:
@@ -555,12 +566,14 @@ def main():
             print(f"  {i}. {c} (benchmark: {cfg['benchmark_name']} / {cfg['benchmark_ticker']})")
         print(f'\npython {sys.argv[0]} --category "LARGE CAP FUND"')
         print(f"python {sys.argv[0]} --all")
+        print(f'python {sys.argv[0]} --all --as-of 2024-01-01')
         sys.exit(0)
 
-    print(f"MF Analytics | {LOOKBACK_YEARS}Y window | Rf={RISK_FREE_RATE:.0%} | {TRADING_DAYS} trading days\n")
+    as_of_label = as_of.strftime("%d-%b-%Y") if as_of else "today"
+    print(f"MF Analytics | {LOOKBACK_YEARS}Y window | Rf={RISK_FREE_RATE:.0%} | {TRADING_DAYS} trading days | as-of: {as_of_label}\n")
 
     for cat in cats:
-        run_category(cat, CATEGORIES[cat], args.excel)
+        run_category(cat, CATEGORIES[cat], args.excel, as_of=as_of)
 
     print(f"\nDone. Output: {OUTPUT_DIR.resolve()}")
 
