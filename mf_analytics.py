@@ -79,8 +79,8 @@ CATEGORIES = {
         "col_offset": 0,
     },
     "LARGE & MID CAP FUND": {
-        "benchmark_name": "Category Average",
-        "benchmark_ticker": "CATEGORY_AVG",
+        "benchmark_name": "Nifty 500",
+        "benchmark_ticker": "^CRSLDX",
         "data_start_row": 5,
         "exp_ratio_col": 34,
         "corpus_col": 7,
@@ -95,8 +95,8 @@ CATEGORIES = {
         "col_offset": 0,
     },
     "MULTI CAP FUND": {
-        "benchmark_name": "Category Average",
-        "benchmark_ticker": "CATEGORY_AVG",
+        "benchmark_name": "Nifty 500",
+        "benchmark_ticker": "^CRSLDX",
         "data_start_row": 5,
         "exp_ratio_col": 34,
         "corpus_col": 7,
@@ -119,8 +119,8 @@ CATEGORIES = {
         "col_offset": 0,
     },
     "SMALL CAP FUND": {
-        "benchmark_name": "Category Average",
-        "benchmark_ticker": "CATEGORY_AVG",
+        "benchmark_name": "Nifty Smallcap 250",
+        "benchmark_ticker": "NIFTYSMLCAP250.NS",
         "data_start_row": 5,
         "exp_ratio_col": 35,
         "corpus_col": 8,

@@ -480,7 +480,7 @@ def rerun_tab():
 
 st.set_page_config(page_title="MF Analytics", layout="wide", page_icon="📊")
 st.title("📊 Mutual Fund Analytics Dashboard")
-st.caption("3Y risk-adjusted performance | Rf = 7% | Source: Yahoo Finance")
+st.caption("3Y risk-adjusted performance | Rf = 7% | Source: Yahoo Finance | Benchmarks are price-return indices (not TRI) — absolute alpha/excess return overstated by ~1%/yr")
 
 if not OUTPUT_DIR.exists() or not any(OUTPUT_DIR.glob("*.xlsx")):
     st.error(f"No output files in `{OUTPUT_DIR}/`. Run `python mf_analytics.py --all` first.")
